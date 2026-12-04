@@ -251,3 +251,46 @@ test("successful connection test refreshes status without full-page loading",asy
   assert.equal(h.calls.filter(([url])=>url.endsWith("ai-status")).length,2);
   assert.equal(h.calls.filter(([url])=>url.endsWith("/settings/ai")).length,1);
 });
+
+for (const [provider,tab] of [["claude","Claude"],["openai","OpenAI"],["perplexity","Perplexity"],
+  ["gemini","Gemini"],["search",null]]) {
+  const key=provider==="search"?"search_api_key":`ai_api_key_${provider}`;
+  const input=h=>provider==="search"?find(h,"input-search-api-key"):
+    nodes(h.root,n=>n.type==="input"&&n.props.type==="password")[0];
+  const save=h=>find(h,provider==="search"?"button-save-competitor-source":`button-save-provider-${provider}`);
+  async function setup(){
+    const h=harness(AiToolView);
+    h.settings[key]="••••••••ABCD";
+    await h.settle();
+    if(tab){nodes(h.root,n=>n.type==="button"&&text(n)===tab)[0].props.onClick();h.render();}
+    return h;
+  }
+  test(`${provider}: saving a focused empty secret omits it`,async()=>{
+    const h=await setup();
+    input(h).props.onFocus({target:{value:"••••••••ABCD"}});h.render();
+    assert.equal(input(h).props.value,"");
+    save(h).props.onClick();await h.settle();
+    assert.equal(patches(h).length,1);
+    assert.equal(Object.hasOwn(patches(h)[0],key),false);
+    assert.equal(h.settings[key],"••••••••ABCD");
+  });
+  test(`${provider}: empty blur restores the stored mask and non-empty drafts are saved verbatim`,async()=>{
+    const h=await setup();
+    input(h).props.onFocus({target:{value:"••••••••ABCD"}});h.render();
+    input(h).props.onBlur();h.render();
+    assert.equal(input(h).props.value,"••••••••ABCD");
+    // A subsequent save must omit the removed draft, not resend the mask.
+    save(h).props.onClick();await h.settle();
+    assert.equal(Object.hasOwn(patches(h)[0],key),false);
+    input(h).props.onFocus({target:{value:"••••••••ABCD"}});h.render();
+    input(h).props.onChange({target:{value:"replacement-key"}});h.render();
+    input(h).props.onChange({target:{value:""}});h.render();
+    input(h).props.onBlur();h.render();
+    assert.equal(input(h).props.value,"••••••••ABCD");
+    input(h).props.onChange({target:{value:" replacement-key "}});h.render();
+    input(h).props.onBlur();h.render();
+    assert.equal(input(h).props.value," replacement-key ");
+    save(h).props.onClick();await h.settle();
+    assert.equal(patches(h).at(-1)[key]," replacement-key ");
+  });
+}

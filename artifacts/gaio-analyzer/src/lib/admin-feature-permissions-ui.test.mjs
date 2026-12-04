@@ -46,6 +46,9 @@ const mocks = {
         source: h.dbSource ?? "env", host: "fixture-db.test", port: 5432, database: "fixture",
         user: "fixture-user", sslmode: "require", latencyMs: 3, connected: true,
       }));
+      if (url.endsWith("/settings/mail") && init?.method !== "PATCH") {
+        return new Response(JSON.stringify(h.mailSettings ?? {}));
+      }
       return new Response("{}");
     }
   `,
@@ -216,4 +219,40 @@ test("admin-only hint has the requested German default and total label count is 
   const { labelDefaults } = await load({ entryPoints: [new URL("./labelDefaults.ts", import.meta.url).pathname] });
   assert.deepEqual(labelDefaults["perm.admin_only_hint"], { group: "admin", de: "Nur für Administratoren" });
   assert.equal(Object.keys(labelDefaults).length, 1422);
+});
+
+const mailPasswordInput = h => elements(h.root, n => n.type === "input" && n.props.type === "password")[0];
+const saveMailButton = h => elements(h.root, n => n.type === "button" && hasText(n, "delivery.save_button"))[0];
+const mailPatches = h => h.requests.filter(([url,init]) => url.endsWith("/settings/mail") && init?.method === "PATCH")
+  .map(([,init]) => JSON.parse(init.body));
+
+test("mail password: saving a focused empty field omits the stored password", async () => {
+  const h = harness(MailserverView);
+  h.mailSettings = { mail_password: "••••••••ABCD", mail_host: "smtp.fixture.test" };
+  await h.settle();
+  mailPasswordInput(h).props.onFocus({ target: { value: "••••••••ABCD" } }); h.render();
+  assert.equal(mailPasswordInput(h).props.value, "");
+  saveMailButton(h).props.onClick(); await h.settle();
+  assert.equal(Object.hasOwn(mailPatches(h)[0], "mail_password"), false);
+  assert.equal(mailPatches(h)[0].mail_host, "smtp.fixture.test");
+});
+
+test("mail password: blur drops empty drafts but preserves and saves non-empty passwords verbatim", async () => {
+  const h = harness(MailserverView);
+  h.mailSettings = { mail_password: "••••••••ABCD" };
+  await h.settle();
+  mailPasswordInput(h).props.onFocus({ target: { value: "••••••••ABCD" } }); h.render();
+  mailPasswordInput(h).props.onBlur(); h.render();
+  assert.equal(mailPasswordInput(h).props.value, "••••••••ABCD");
+  saveMailButton(h).props.onClick(); await h.settle();
+  assert.equal(Object.hasOwn(mailPatches(h)[0], "mail_password"), false);
+  mailPasswordInput(h).props.onChange({ target: { value: "replacement" } }); h.render();
+  mailPasswordInput(h).props.onChange({ target: { value: "" } }); h.render();
+  mailPasswordInput(h).props.onBlur(); h.render();
+  assert.equal(mailPasswordInput(h).props.value, "••••••••ABCD");
+  mailPasswordInput(h).props.onChange({ target: { value: " replacement " } }); h.render();
+  mailPasswordInput(h).props.onBlur(); h.render();
+  assert.equal(mailPasswordInput(h).props.value, " replacement ");
+  saveMailButton(h).props.onClick(); await h.settle();
+  assert.equal(mailPatches(h).at(-1).mail_password, " replacement ");
 });

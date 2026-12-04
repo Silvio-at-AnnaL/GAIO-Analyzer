@@ -241,7 +241,7 @@ export function AiToolView() {
         search_provider: settings?.search_provider ?? "tavily",
         ...searchPlanPatch(settings ?? {}),
       };
-      if (searchKey !== undefined) body.search_api_key = searchKey;
+      if (searchKey !== undefined && searchKey !== "") body.search_api_key = searchKey;
       const res = await adminFetch("/api/admin/settings/ai", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -303,7 +303,7 @@ export function AiToolView() {
     setSaving(id);
     try {
     const body: Record<string, string> = {};
-    if (editedKeys[id]   !== undefined) body[`ai_api_key_${id}`] = editedKeys[id];
+    if (editedKeys[id] !== undefined && editedKeys[id] !== "") body[`ai_api_key_${id}`] = editedKeys[id];
     if (editedModels[id] !== undefined) body[`ai_model_${id}`]   = editedModels[id];
     if (editedPrices[id] !== undefined) body.ai_prices = await mergedPrices(id);
     const res = await adminFetch("/api/admin/settings/ai", {
@@ -578,6 +578,11 @@ export function AiToolView() {
                   value={editedKeys[b.id] ?? currentKey}
                   placeholder={hasKey ? "••••••••••••" : "sk-..."}
                   onFocus={e => { if (!editedKeys[b.id]) { e.target.value = ""; setEditedKeys(prev => ({ ...prev, [b.id]: "" })); } }}
+                  onBlur={() => {
+                    if (editedKeys[b.id] === "") setEditedKeys(prev => {
+                      const next = { ...prev }; delete next[b.id]; return next;
+                    });
+                  }}
                   onChange={e => setEditedKeys(prev => ({ ...prev, [b.id]: e.target.value }))}
                   className="w-full px-3 py-2 rounded-md text-sm border"
                   style={inputStyle}
@@ -699,6 +704,7 @@ export function AiToolView() {
             autoComplete="off"
             value={searchKey ?? settings?.search_api_key ?? ""}
             onFocus={() => { if (searchKey === undefined) setSearchKey(""); }}
+            onBlur={() => { if (searchKey === "") setSearchKey(undefined); }}
             onChange={e => setSearchKey(e.target.value)}
             placeholder="••••••••"
             className="w-full px-3 py-2 rounded-md border"

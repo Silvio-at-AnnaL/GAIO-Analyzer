@@ -1441,7 +1441,7 @@ adminRouter.patch("/settings/:group", requireAuth, requireSettingsFeature, async
             !== merged.find(p => p.id === activeProvider)?.api_key;
         }
       } catch { /* ignore invalid JSON */ }
-    } else if (SECRET_KEYS.has(key) && isPlaceholder(String(value))) {
+    } else if (SECRET_KEYS.has(key) && (value === "" || isPlaceholder(String(value)))) {
       continue;
     } else {
       if (key === "ai_provider") providerChanged = String(value) !== activeProvider;

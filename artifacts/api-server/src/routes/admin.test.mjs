@@ -412,6 +412,50 @@ test("ai_key_valid_until accepts empty and valid ISO dates and rejects invalid d
   assert.equal(state.cacheResets, 2);
 });
 
+for (const key of ["ai_api_key_claude", "ai_api_key_openai", "ai_api_key_perplexity",
+  "ai_api_key_gemini", "search_api_key", "mail_password"]) {
+  test(`${key}: empty and masked secrets are unchanged, mixed fields and replacements still save`, async () => {
+    const group = key === "mail_password" ? "mail" : "ai";
+    const provider = key.startsWith("ai_api_key_") ? key.slice("ai_api_key_".length) : "claude";
+    const state = reset({
+      [key]: "stored-secret", ai_provider: provider,
+      ai_key_valid_until: "2035-06-07", ai_key_org_id: "org_stored",
+    });
+    for (const value of ["", "••••••••cret"]) {
+      state.saved.length = 0;
+      const response = await request("PATCH", "/settings/:group", {
+        params: { group }, body: { [key]: value },
+      });
+      assert.equal(response.statusCode, 200);
+      assert.equal(state.settings[key], "stored-secret");
+      assert.deepEqual(state.saved, []);
+      assert.equal(state.settings.ai_key_valid_until, "2035-06-07");
+      assert.equal(state.settings.ai_key_org_id, "org_stored");
+    }
+    const normalKey = group === "mail" ? "mail_host" : "ai_model_claude";
+    await request("PATCH", "/settings/:group", {
+      params: { group }, body: { [key]: "", [normalKey]: "normal-value" },
+    });
+    assert.deepEqual(state.saved, [[normalKey, "normal-value"]]);
+    assert.equal(state.settings[key], "stored-secret");
+    assert.equal(state.settings.ai_key_valid_until, "2035-06-07");
+    assert.equal(state.settings.ai_key_org_id, "org_stored");
+
+    for (const value of ["replacement-secret", " "]) {
+      state.saved.length = 0;
+      await request("PATCH", "/settings/:group", {
+        params: { group }, body: { [key]: value },
+      });
+      assert.equal(state.settings[key], value);
+      assert.deepEqual(state.saved[0], [key, value]);
+    }
+    if (key.startsWith("ai_api_key_")) {
+      assert.equal(state.settings.ai_key_valid_until, "");
+      assert.equal(state.settings.ai_key_org_id, "");
+    }
+  });
+}
+
 test("usage APIs require authentication and kosten permission with admin default access", async () => {
   for (const path of ["/usage/summary", "/usage/export.csv"]) {
     reset();

@@ -88,7 +88,7 @@ export function MailserverView() {
     setSaving(true);
     setFeedback(null);
     const body: Record<string, string> = { ...form };
-    if (editedPassword !== undefined) body.mail_password = editedPassword;
+    if (editedPassword !== undefined && editedPassword !== "") body.mail_password = editedPassword;
     else delete body.mail_password;
 
     const res = await adminFetch("/api/admin/settings/mail", {
@@ -244,6 +244,7 @@ export function MailserverView() {
               value={editedPassword ?? form.mail_password}
               placeholder={form.mail_password ? "••••••••••••" : ""}
               onFocus={(e) => { if (editedPassword === undefined) { e.target.value = ""; setEditedPassword(""); } }}
+              onBlur={() => { if (editedPassword === "") setEditedPassword(undefined); }}
               onChange={(e) => setEditedPassword(e.target.value)}
               className="w-full px-3 py-2 rounded-md text-sm border"
               style={inputStyle}
