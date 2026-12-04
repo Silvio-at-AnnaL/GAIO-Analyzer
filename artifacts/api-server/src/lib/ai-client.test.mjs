@@ -24,15 +24,18 @@ const mocks = {
         const state = globalThis.__aiClientTest;
         state.clients.push({ provider: "claude", options });
         this.messages = {
-          create: async (request) => {
+          create: (request) => ({ withResponse: async () => {
             state.requests.push({ provider: "claude", request });
             if (state.sdkError) throw state.sdkError;
-            return {
+            return { data: {
               content: [{ type: "text", text: "Claude response" }],
               stop_reason: state.stopReason ?? "end_turn",
               usage: { input_tokens: 15, output_tokens: 7 },
-            };
-          },
+            }, response: { headers: { get(name) {
+              if (name !== "anthropic-organization-id") throw new Error("Unexpected header");
+              return state.organizationHeader ?? null;
+            } } } };
+          } }),
         };
       }
     }
@@ -173,9 +176,21 @@ for (const [provider,settings,expected] of [
   test(`callLLMDetailed returns stop reason and metrics for ${provider}; callLLM remains text-only`,async()=>{
     const state=reset({ai_provider:provider,...settings});
     state.stopReason=expected.stopReason;
-    assert.deepEqual(await callLLMDetailed("prompt",1500,0,{module:"prefill-main"}),expected);
+    assert.deepEqual(await callLLMDetailed("prompt",1500,0,{module:"prefill-main"}),{...expected,organizationId:null});
     assert.equal(routes(state)[0].obj.stopReason,expected.stopReason);
     assert.equal(await callLLM("prompt",1500,0),expected.text);
+  });
+}
+
+for (const header of ["org_Example-123", "x".repeat(64), null, "", "bad value", "org/invalid", "x".repeat(65)]) {
+  test(`Claude validates organization header ${JSON.stringify(header)}`, async () => {
+    const state = reset({ ai_api_key_claude: key });
+    state.organizationHeader = header;
+    const result = await callLLMDetailed("prompt");
+    const expected = header && /^[A-Za-z0-9_-]{1,64}$/.test(header) ? header : null;
+    assert.equal(result.organizationId, expected);
+    if (expected) assert.ok(!JSON.stringify(state.logs).includes(expected));
+    assert.ok(!JSON.stringify(state.logs).includes("organizationId"));
   });
 }
 

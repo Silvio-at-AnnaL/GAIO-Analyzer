@@ -1297,6 +1297,12 @@ adminRouter.get("/settings/ai-status", requireAuth, requireFeature("ki_tool"), a
     perplexity: (await getSetting("ai_api_key_perplexity") ?? "") !== "",
     gemini:     (await getSetting("ai_api_key_gemini")     ?? "") !== "",
   };
+  const keyLast4: Record<string, string | null> = {};
+  for (const builtin of ["claude", "openai", "perplexity", "gemini"]) {
+    const key = await getSetting(`ai_api_key_${builtin}`) ?? "";
+    keyLast4[builtin] = key.length >= 12 ? key.slice(-4) : null;
+  }
+  const keyOrganizationId = await getSetting("ai_key_org_id") || null;
   const lastRow = (await query<{ completed_at: string }>(
     "SELECT completed_at FROM analysis_log WHERE status='completed' ORDER BY completed_at DESC LIMIT 1",
   )).rows[0];
@@ -1305,7 +1311,8 @@ adminRouter.get("/settings/ai-status", requireAuth, requireFeature("ki_tool"), a
   const keyDaysLeft = keyValidUntil
     ? Math.round((Date.parse(`${keyValidUntil}T00:00:00Z`) - Date.parse(`${todayUtc}T00:00:00Z`)) / 86_400_000)
     : null;
-  res.json({ provider, hasApiKey, lastCompletedAt: lastRow?.completed_at ?? null, keyValidUntil, keyDaysLeft });
+  res.json({ provider, hasApiKey, lastCompletedAt: lastRow?.completed_at ?? null, keyValidUntil, keyDaysLeft,
+    keyLast4, keyOrganizationId });
 });
 
 // POST /api/admin/settings/ai-test
@@ -1445,7 +1452,10 @@ adminRouter.patch("/settings/:group", requireAuth, requireSettingsFeature, async
     }
   }
   if (group === "ai") {
-    if (providerChanged || activeKeyChanged) await setSetting("ai_key_valid_until", "");
+    if (providerChanged || activeKeyChanged) {
+      await setSetting("ai_key_valid_until", "");
+      await setSetting("ai_key_org_id", "");
+    }
     resetLlmPreflightCache();
   }
   res.json({ success: true });

@@ -17,10 +17,11 @@ const mocks = {
   "../lib/logger.js": `export { logger } from "./logger.js";`,
   "./prompt-manager.js": `export const getPrompt=async()=>""; export const fillTemplate=()=>"";`,
   "@anthropic-ai/sdk": `export default class Anthropic {
-    constructor() { this.messages={create:async()=>{
+    constructor() { this.messages={create:()=>({withResponse:async()=>{
       if(globalThis.__usage.providerFail) throw new Error("provider failed");
-      return {content:[{type:"text",text:"ok"}],usage:{input_tokens:1000000,output_tokens:100000}};
-    }}; }
+      return {data:{content:[{type:"text",text:"ok"}],usage:{input_tokens:1000000,output_tokens:100000}},
+        response:{headers:{get:()=>null}}};
+    }})}; }
   }`,
 };
 const { outputFiles } = await build({

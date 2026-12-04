@@ -10,6 +10,7 @@ interface ProviderResponse {
   stopReason: string | null;
   inputTokens: number | null;
   outputTokens: number | null;
+  organizationId: string | null;
 }
 
 export class MissingApiKeyError extends Error {}
@@ -37,13 +38,14 @@ async function callWithClaude(
   const client = new Anthropic({
     apiKey, timeout: timeoutMs, maxRetries,
   });
-  const resp = await client.messages.create({
+  const { data: resp, response } = await client.messages.create({
     model: model as Parameters<typeof client.messages.create>[0]["model"],
     max_tokens: maxTokens,
     temperature,
     ...(system === undefined ? {} : { system }),
     messages: [{ role: "user", content: prompt }],
-  });
+  }).withResponse();
+  const organizationId = response.headers.get("anthropic-organization-id");
   const block = resp.content[0];
   if (block?.type !== "text") throw new Error("Non-text response from Claude");
   return {
@@ -51,6 +53,7 @@ async function callWithClaude(
     stopReason: resp.stop_reason ?? null,
     inputTokens: resp.usage?.input_tokens ?? null,
     outputTokens: resp.usage?.output_tokens ?? null,
+    organizationId: organizationId && /^[A-Za-z0-9_-]{1,64}$/.test(organizationId) ? organizationId : null,
   };
 }
 
@@ -77,6 +80,7 @@ async function callWithOpenAI(
     stopReason: resp.choices[0]?.finish_reason ?? null,
     inputTokens: resp.usage?.prompt_tokens ?? null,
     outputTokens: resp.usage?.completion_tokens ?? null,
+    organizationId: null,
   };
 }
 
@@ -90,7 +94,7 @@ async function callWithGemini(
     ...(system === undefined ? {} : { systemInstruction: system }),
   });
   const result = await geminiModel.generateContent(prompt);
-  return { text: result.response.text(), stopReason: null, inputTokens: null, outputTokens: null };
+  return { text: result.response.text(), stopReason: null, inputTokens: null, outputTokens: null, organizationId: null };
 }
 
 async function resolveLlmConfigInternal(): Promise<LlmConfig> {

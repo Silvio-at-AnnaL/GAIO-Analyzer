@@ -33,6 +33,8 @@ interface AiStatus {
   lastCompletedAt: string | null;
   keyValidUntil: string | null;
   keyDaysLeft: number | null;
+  keyLast4: Record<BuiltinId, string | null>;
+  keyOrganizationId: string | null;
 }
 
 type AiTestResult =
@@ -192,6 +194,14 @@ export function AiToolView() {
       }
       const result = await response.json() as AiTestResult;
       setAiTestResult(result);
+      if (result.ok) {
+        try {
+          const statusResponse = await adminFetch("/api/admin/settings/ai-status");
+          if (statusResponse.ok) setStatus(await statusResponse.json() as AiStatus);
+        } catch {
+          // Keep the successful test result if the status refresh is unavailable.
+        }
+      }
     } catch {
       setAiTestResult({
         ok: false,
@@ -484,6 +494,11 @@ export function AiToolView() {
                   : t("ai.test_failed_provider", { provider: aiTestResult.provider, status: aiTestResult.status ?? "–" })}
             </p>
           )}
+          {status?.keyOrganizationId && (
+            <p data-testid="status-ai-key-org-id" className="text-sm text-muted-foreground">
+              {t("ai.key_org_id", { id: status.keyOrganizationId })}
+            </p>
+          )}
           <div className="space-y-2">
             <label htmlFor="ai-key-valid-until" className="block text-sm font-medium">{t("ai.valid_until_label")}</label>
             <div className="flex flex-wrap gap-2">
@@ -567,6 +582,11 @@ export function AiToolView() {
                   className="w-full px-3 py-2 rounded-md text-sm border"
                   style={inputStyle}
                 />
+                {status?.keyLast4?.[b.id] && (
+                  <p className="text-xs text-muted-foreground">
+                    {t("ai.key_ends_with", { last4: status.keyLast4[b.id]! })}
+                  </p>
+                )}
                 <p className="text-xs" style={{ color: "hsl(var(--muted-foreground))" }}>
                   {t(b.hint)}{" "}
                   <a href={b.hintUrl} target="_blank" rel="noopener noreferrer" className="underline hover:opacity-80">{b.hintUrl}</a>

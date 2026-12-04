@@ -1,10 +1,11 @@
-import { callLLM, MissingApiKeyError, resolveLlmConfig } from "./ai-client.js";
+import { callLLMDetailed, MissingApiKeyError, resolveLlmConfig } from "./ai-client.js";
+import { getSetting, setSetting } from "./admin-db.js";
 import { logger } from "./logger.js";
 
 const PREFLIGHT_CACHE_MS = 10 * 60 * 1_000;
 
 export type LlmPreflightResult =
-  | { ok: true; provider: string; model: string; durationMs: number; checkedAt: string }
+  | { ok: true; provider: string; model: string; durationMs: number; checkedAt: string; organizationId: string | null }
   | { ok: false; provider: string; model: string; reason: "no_key" | "provider_error";
       status?: number; errorName?: string; durationMs: number };
 
@@ -28,13 +29,24 @@ async function performCheck(checkGeneration: number): Promise<LlmPreflightResult
     const config = await resolveLlmConfig();
     provider = config.provider;
     model = config.model;
-    await callLLM("Reply with the single word OK.", 16, 0, {
+    const { organizationId } = await callLLMDetailed("Reply with the single word OK.", 16, 0, {
       module: "preflight", timeoutMs: 15_000, maxRetries: 0,
     });
     const result: Extract<LlmPreflightResult, { ok: true }> = {
       ok: true, provider, model, durationMs: Date.now() - startedAt,
       checkedAt: new Date().toISOString(),
+      organizationId,
     };
+    if (generation === checkGeneration && organizationId !== null) {
+      try {
+        const stored = await getSetting("ai_key_org_id");
+        if (generation === checkGeneration && stored !== organizationId) {
+          await setSetting("ai_key_org_id", organizationId);
+        }
+      } catch {
+        logger.warn("llm preflight organization setting write failed");
+      }
+    }
     if (generation === checkGeneration) {
       cached = result;
       cachedAt = Date.now();

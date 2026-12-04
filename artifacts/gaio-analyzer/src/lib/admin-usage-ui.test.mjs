@@ -46,7 +46,11 @@ const mocks = {
         return new Response(JSON.stringify({searchMonth:h.month}));
       }
       if(url.includes("/analysis-log"))return new Response(JSON.stringify(h.log));
-      if(url.endsWith("ai-status"))return new Response(JSON.stringify({provider:"claude",hasApiKey:{claude:true}}));
+      if(url.endsWith("ai-test")){
+        if(h.afterTest)h.afterTest();
+        return new Response(JSON.stringify(h.testResult??{ok:true,provider:"claude",model:"test",durationMs:1}));
+      }
+      if(url.endsWith("ai-status"))return new Response(JSON.stringify({provider:"claude",hasApiKey:{claude:true},...h.aiStatus}));
       return new Response(JSON.stringify(h.settings));
     }`,
   "@/store/appStore": `export const useAppStore=()=>({setActiveView(){},setSystemLogAnalysisId(){}});`,
@@ -205,7 +209,45 @@ test("analysis log cost column is admin-default, explicitly delegable, hidden wi
   }
 });
 test("all new labels exist in ai/log groups and the label count is updated",()=>{
-  assert.equal(Object.keys(labelDefaults).length,1420);
+  assert.equal(Object.keys(labelDefaults).length,1422);
   assert.equal(labelDefaults["ai.price_input"].de,"Preis Eingabe (USD je 1 Mio. Tokens)");
   assert.equal(labelDefaults["log.cost_tiny"].de,"< 0,01 $");
+});
+
+test("built-in tabs show only their stored suffix and keep password inputs",async()=>{
+  const h=harness(AiToolView);
+  h.aiStatus={keyLast4:{claude:"ABCD",openai:"EFGH",perplexity:null,gemini:"IJKL"}};
+  await h.settle();
+  for(const [label,suffix] of [["Claude","ABCD"],["OpenAI","EFGH"],
+    ["Perplexity",null],["Gemini","IJKL"]]){
+    nodes(h.root,n=>n.type==="button"&&text(n)===label)[0].props.onClick();h.render();
+    assert.ok(nodes(h.root,n=>n.type==="input"&&n.props.type==="password").length);
+    assert.equal(text(h.root).includes("Hinterlegter Schlüssel endet auf"),suffix!==null);
+    if(suffix)assert.ok(text(h.root).includes(`Hinterlegter Schlüssel endet auf …${suffix}`));
+  }
+});
+
+test("organization is permanently visible when stored and absent when null",async()=>{
+  const h=harness(AiToolView);
+  h.aiStatus={keyOrganizationId:"org_stored"};
+  await h.settle();
+  assert.equal(text(find(h,"status-ai-key-org-id")),"Organisations-ID des aktiven Schlüssels: org_stored");
+  assert.equal(find(h,"status-ai-connection-test"),undefined);
+  h.aiStatus={keyOrganizationId:null};
+  const fresh=harness(AiToolView);await fresh.settle();
+  assert.equal(find(fresh,"status-ai-key-org-id"),undefined);
+});
+
+test("successful connection test refreshes status without full-page loading",async()=>{
+  const h=harness(AiToolView);
+  h.aiStatus={keyOrganizationId:null};
+  await h.settle();
+  h.afterTest=()=>{h.aiStatus={keyOrganizationId:"org_fresh"};};
+  find(h,"button-test-ai-connection").props.onClick();
+  h.render();
+  assert.ok(find(h,"button-test-ai-connection"));
+  await h.settle();
+  assert.equal(text(find(h,"status-ai-key-org-id")),"Organisations-ID des aktiven Schlüssels: org_fresh");
+  assert.equal(h.calls.filter(([url])=>url.endsWith("ai-status")).length,2);
+  assert.equal(h.calls.filter(([url])=>url.endsWith("/settings/ai")).length,1);
 });

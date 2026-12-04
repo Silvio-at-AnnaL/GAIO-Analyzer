@@ -150,7 +150,11 @@ const mocks = {
       globalThis.__adminTest.preflightChecks.push(options);
       return { ok: true, provider: "claude", model: "test-model", durationMs: 1 };
     }
-    export function resetLlmPreflightCache() { globalThis.__adminTest.cacheResets++; }
+    export function resetLlmPreflightCache() {
+      const state = globalThis.__adminTest;
+      state.cacheResets++;
+      state.organizationAtReset = state.settings.ai_key_org_id;
+    }
   `,
   "../lib/prompt-manager.js": `
     export async function getPrompt() { return ""; }
@@ -534,6 +538,55 @@ test("successful AI settings saves reset the preflight cache", async () => {
   });
   assert.equal(res.statusCode, 200);
   assert.equal(state.cacheResets, 1);
+});
+
+test("ai-status exposes only four-character suffixes and the stored organization", async () => {
+  const state = reset({
+    ai_api_key_claude: "stored-claude-key-ABCD",
+    ai_api_key_openai: "123456789012",
+    ai_api_key_perplexity: "12345678901",
+    ai_key_org_id: "org_test",
+  });
+  const response = await request("GET", "/settings/ai-status");
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(response.body.keyLast4, { claude: "ABCD", openai: "9012", perplexity: null, gemini: null });
+  assert.equal(response.body.keyOrganizationId, "org_test");
+  for (const key of ["ai_api_key_claude", "ai_api_key_openai", "ai_api_key_perplexity"]) {
+    assert.ok(!JSON.stringify(response.body).includes(state.settings[key]));
+  }
+  state.settings.ai_key_org_id = "";
+  assert.equal((await request("GET", "/settings/ai-status")).body.keyOrganizationId, null);
+  delete state.settings.ai_key_org_id;
+  assert.equal((await request("GET", "/settings/ai-status")).body.keyOrganizationId, null);
+});
+
+test("organization setting is read-only and absent from the ai settings group", async () => {
+  const state = reset({ ai_key_org_id: "org_stored" });
+  const response = await request("GET", "/settings/:group");
+  assert.equal(response.statusCode, 200);
+  assert.equal(Object.hasOwn(response.body, "ai_key_org_id"), false);
+  await request("PATCH", "/settings/:group", { body: { ai_key_org_id: "org_injected" } });
+  assert.equal(state.settings.ai_key_org_id, "org_stored");
+  assert.ok(!state.saved.some(([key]) => key === "ai_key_org_id"));
+});
+
+test("active provider and key changes clear organization before cache reset", async () => {
+  for (const body of [{ ai_provider: "openai" }, { ai_api_key_claude: "new-key" }]) {
+    const state = reset({ ai_provider: "claude", ai_api_key_claude: "old-key", ai_key_org_id: "org_old" });
+    await request("PATCH", "/settings/:group", { body });
+    assert.equal(state.settings.ai_key_org_id, "");
+    assert.equal(state.organizationAtReset, "");
+    assert.equal(state.cacheResets, 1);
+  }
+});
+
+test("unchanged, masked and inactive keys preserve organization", async () => {
+  const state = reset({ ai_provider: "claude", ai_api_key_claude: "old-key", ai_key_org_id: "org_stored" });
+  for (const body of [{ ai_provider: "claude" }, { ai_api_key_claude: "old-key" },
+    { ai_api_key_claude: "••••••••" }, { ai_api_key_openai: "new-key" }]) {
+    await request("PATCH", "/settings/:group", { body });
+    assert.equal(state.settings.ai_key_org_id, "org_stored");
+  }
 });
 
 test("changing the active provider clears the saved key expiry date", async () => {
