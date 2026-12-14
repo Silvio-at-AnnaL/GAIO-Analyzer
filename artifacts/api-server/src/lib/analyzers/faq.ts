@@ -6,6 +6,10 @@ import { logger } from "../logger";
 
 const MIN_ANSWER_CHARS = 40;
 const SUMMARY_QUESTION_START = /^(?:Was kostet|Wie viel|Wieviel|Was|Wie|Warum|Wann|Wo|Wer|Welche|Welcher|Welches|Kann|Können|Darf|Dürfen|Muss|Müssen|Gibt|Gilt|Ist|Sind|Haben|Hat|Bietet|Bieten|How|What|Why|When|Where|Who|Which|Can|Do|Does|Is|Are)\b/iu;
+const ACCORDION_TITLE_CLASS = /(?:accordion|faq|toggle|collaps[a-z]*)(?:[-_]+[a-z0-9]+)*?[-_]+(?:headline|header|heading|head|title|question|trigger|summary)$/i;
+const ACCORDION_CONTENT_CLASS = /(?:accordion|faq|toggle|collaps[a-z]*)(?:[-_]+[a-z0-9]+)*?[-_]+(?:content|body|panel|answer|text)$/i;
+const hasClassToken = (classAttr: string | undefined, pattern: RegExp): boolean =>
+  !!classAttr && classAttr.split(/\s+/).some((token) => pattern.test(token));
 
 export interface FaqScoreParams {
   weight_schema: number;
@@ -139,6 +143,31 @@ function visiblePairs(html: string, target: Map<string, FaqPair>): void {
     const controlled = id ? $.root().find("[id]").filter((_, node) => $(node).attr("id") === id).first() : null;
     if (!controlled?.length) return;
     const answer = clean(controlled.text());
+    if (answer.length >= MIN_ANSWER_CHARS) addPair(target, question, answer);
+  });
+  $("[class]").each((_, el) => {
+    if (!hasClassToken($(el).attr("class"), ACCORDION_TITLE_CLASS)) return;
+    const question = clean($(el).text());
+    if (!question.endsWith("?")) return;
+    let anchor = $(el);
+    let content: ReturnType<typeof $> | null = null;
+    for (let level = 0; level <= 3; level++) {
+      const match = anchor.nextAll().filter((_, sibling) =>
+        hasClassToken($(sibling).attr("class"), ACCORDION_CONTENT_CLASS),
+      ).first();
+      if (match.length) {
+        content = match;
+        break;
+      }
+      if (level === 3) break;
+      const parent = anchor.parent();
+      if (!parent.length || clean(parent.text()) !== question) break;
+      anchor = parent;
+    }
+    if (!content) return;
+    const formElements = "form, input, textarea, select";
+    if (content.is(formElements) || content.find(formElements).length) return;
+    const answer = clean(content.text());
     if (answer.length >= MIN_ANSWER_CHARS) addPair(target, question, answer);
   });
 }

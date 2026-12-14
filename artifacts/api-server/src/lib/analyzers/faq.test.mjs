@@ -103,3 +103,82 @@ test("heading answer rejects each form element, directly or nested, while normal
   assert.deepEqual(extract(`<header><h3>Wie funktioniert es?</h3></header><div>${answer(1)}</div>`),
     [{question:"Wie funktioniert es?",answer:answer(1)}]);
 });
+
+test("class-based stacked page-builder accordions extract each item with only its own answer", () => {
+  const html = [1, 2, 3].map(n => `
+    <div class="draggable et-item accordion"><div class="container"><div class="container-inner">
+      <div class="draggable et-item accordion-headline js-accordion"><div class="container"><div class="container-inner">
+        <div data-textbox="de"><b>Wie lange hält eine Rückstauklappe ${n}?</b></div>
+      </div></div></div>
+      <div class="draggable et-item accordion-content"><div class="container"><div class="container-inner">
+        <div data-textbox="de">${answer(n)}</div>
+      </div></div></div>
+    </div></div></div>`).join("");
+  assert.deepEqual(
+    extract(html),
+    [1, 2, 3].map(n => ({ question: `Wie lange hält eine Rückstauklappe ${n}?`, answer: answer(n) })),
+  );
+});
+
+test("class-based accordion requires a trailing question mark and does not use SUMMARY_QUESTION_START", () => {
+  const html = `
+    <div class="draggable et-item accordion"><div class="container"><div class="container-inner">
+      <div class="draggable et-item accordion-headline js-accordion"><div class="container"><div class="container-inner">
+        <div data-textbox="de"><b>Wie wir arbeiten</b></div>
+      </div></div></div>
+      <div class="draggable et-item accordion-content"><div class="container"><div class="container-inner">
+        <div data-textbox="de">${answer(1)}</div>
+      </div></div></div>
+    </div></div></div>`;
+  assert.deepEqual(extract(html), []);
+});
+
+test("class-based accordion rejects short answers and content containing a form", () => {
+  assert.deepEqual(
+    extract(`<div class="faq-question">Wie lange dauert es?</div><div class="faq-answer">Zu kurz.</div>`),
+    [],
+  );
+  assert.deepEqual(
+    extract(`<div class="faq-question">Wie lange dauert es?</div>
+      <div class="faq-answer"><p>${answer(1)}</p><form><input name="email"></form></div>`),
+    [],
+  );
+});
+
+test("class-based accordion matches Divi toggle and BEM faq classes", () => {
+  assert.deepEqual(
+    extract(`<h5 class="et_pb_toggle_title">Wie erfolgt die Wartung?</h5>
+      <div class="et_pb_toggle_content">${answer(1)}</div>`),
+    [{ question: "Wie erfolgt die Wartung?", answer: answer(1) }],
+  );
+  assert.deepEqual(
+    extract(`<span class="faq__question">Welche Garantie gilt?</span>
+      <div class="faq__answer">${answer(2)}</div>`),
+    [{ question: "Welche Garantie gilt?", answer: answer(2) }],
+  );
+});
+
+test("class-based accordion ignores generic or non-role classes", () => {
+  assert.deepEqual(extract(`<div class="page-title">Was ist neu?</div><div class="content">${answer(1)}</div>`), []);
+  assert.deepEqual(extract(`<div class="accordion">Was ist neu?</div><div class="accordion-item">${answer(1)}</div>`), []);
+  assert.deepEqual(extract(`<div class="accordion-title">Was ist neu?</div><div class="text">${answer(1)}</div>`), []);
+});
+
+test("Bootstrap accordion-header with aria-controls deduplicates to exactly one pair", () => {
+  const html = `<h2 class="accordion-header"><button aria-controls="c1">Wie wird das montiert?</button></h2>
+    <div id="c1" class="accordion-collapse collapse"><div class="accordion-body">${answer(1)}</div></div>`;
+  assert.deepEqual(extract(html), [{ question: "Wie wird das montiert?", answer: answer(1) }]);
+});
+
+test("class-based accordion climbs question-only wrappers up to the content sibling and stops on extra text", () => {
+  assert.deepEqual(
+    extract(`<div><div><div class="accordion-headline">Wie funktioniert das?</div></div></div>
+      <div class="accordion-content">${answer(1)}</div>`),
+    [{ question: "Wie funktioniert das?", answer: answer(1) }],
+  );
+  assert.deepEqual(
+    extract(`<div>Zusatztext<div><div class="accordion-headline">Wie funktioniert das?</div></div></div>
+      <div class="accordion-content">${answer(1)}</div>`),
+    [],
+  );
+});
