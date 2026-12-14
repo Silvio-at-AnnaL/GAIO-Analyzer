@@ -1,5 +1,5 @@
 import { AnalysisErrors } from "@/components/AnalysisErrors";
-import { faqNoSchemaHint } from "@/lib/faq-hint";
+import { faqNoSchemaHint, faqUndetectedHint } from "@/lib/faq-hint";
 import { useEffect, useRef, useState } from "react";
 import type { TechnicalScoreBreakdown as TechnicalBreakdown } from "@workspace/api-client-react";
 import { TechnicalScoreBreakdown } from "@/components/TechnicalScoreBreakdown";
@@ -3004,6 +3004,11 @@ body { font-family: 'DM Sans',-apple-system,'Segoe UI',sans-serif; background:#f
                     </div>
                   )}
                 </div>
+                {faqUndetectedHint(faqQuality, t) && (
+                  <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                    {faqUndetectedHint(faqQuality, t)}
+                  </div>
+                )}
                 {faqNoSchemaHint(faqQuality, t) && (
                   <p className="text-xs text-muted-foreground">{faqNoSchemaHint(faqQuality, t)}</p>
                 )}

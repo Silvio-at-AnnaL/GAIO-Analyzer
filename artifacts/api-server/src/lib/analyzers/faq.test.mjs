@@ -19,7 +19,7 @@ const { outputFiles } = await build({
     },
   }],
 });
-const { extractFaqPairs } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString("base64")}`);
+const { extractFaqPairs, looksLikeFaqPage, findUndetectedFaqPages } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString("base64")}`);
 const extract = html => extractFaqPairs([{ html }]).visible;
 const answer = n => `Antwort ${n}: Diese ausführliche Erklärung gehört ausschließlich zur zugehörigen Frage und ist lang genug.`;
 
@@ -180,5 +180,46 @@ test("class-based accordion climbs question-only wrappers up to the content sibl
     extract(`<div>Zusatztext<div><div class="accordion-headline">Wie funktioniert das?</div></div></div>
       <div class="accordion-content">${answer(1)}</div>`),
     [],
+  );
+});
+
+test("findUndetectedFaqPages flags FAQ-looking pages without detectable pairs across URL, phrase, H1 and title", () => {
+  const undetectableBody = `<p><strong>Was kostet das?</strong></p><p>${answer(1)}</p>`;
+  const pages = [
+    { url: "https://example.test/de/faq", html: undetectableBody },
+    { url: "https://example.test/service/haeufige-fragen.html", html: undetectableBody },
+    { url: "https://example.test/service/h%c3%a4ufige-fragen", html: undetectableBody },
+    { url: "https://example.test/info", html: `<h1>Häufige Fragen zur Montage</h1>${undetectableBody}` },
+    { url: "https://example.test/support", html: `<title>FAQ | Firma</title>${undetectableBody}` },
+  ];
+  assert.deepEqual(findUndetectedFaqPages(pages), pages.map(p => p.url));
+  assert.equal(looksLikeFaqPage({ url: "not-a-valid-url", html: "<h1>Häufige Fragen</h1>" }), true);
+  assert.equal(looksLikeFaqPage({ url: "not-a-valid-url", html: "<p>Normaler Inhalt</p>" }), false);
+});
+
+test("findUndetectedFaqPages does not flag pages with detectable pairs or non-FAQ URLs", () => {
+  const undetectableBody = `<p><strong>Was kostet das?</strong></p><p>${answer(1)}</p>`;
+  const detectableBody = `<h3>Was kostet das?</h3><p>${answer(1)}</p>`;
+  assert.deepEqual(findUndetectedFaqPages([
+    { url: "https://example.test/de/faq", html: detectableBody },
+    { url: "https://example.test/produkte", html: undetectableBody },
+    { url: "https://example.test/faqir-teppiche", html: undetectableBody },
+  ]), []);
+});
+
+test("findUndetectedFaqPages prefers finalUrl over url, deduplicates, and caps at 5", () => {
+  const undetectableBody = `<p><strong>Was kostet das?</strong></p><p>${answer(1)}</p>`;
+  assert.deepEqual(findUndetectedFaqPages([
+    { url: "https://example.test/start", finalUrl: "https://example.test/de/faq", html: undetectableBody },
+    { url: "https://example.test/de/faq", finalUrl: "https://example.test/produkte", html: undetectableBody },
+  ]), ["https://example.test/de/faq"]);
+
+  const eightPages = Array.from({ length: 8 }, (_, index) => ({
+    url: `https://example.test/de/faq-${index + 1}`,
+    html: undetectableBody,
+  }));
+  assert.deepEqual(
+    findUndetectedFaqPages(eightPages),
+    eightPages.slice(0, 5).map(p => p.url),
   );
 });

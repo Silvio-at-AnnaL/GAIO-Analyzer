@@ -244,6 +244,11 @@ function buildCompactModules(
 
   const faqSource = record(moduleResults.faqQuality);
   modules.faqQuality = faqSource ? "ok" : "missing";
+  const faqLikePagesWithoutRecognizedPairs = faqSource
+    ? array(faqSource.undetectedFaqPages)
+        .filter((item): item is string => typeof item === "string" && item.length > 0)
+        .slice(0, 5)
+    : [];
   const faqQuality = faqSource
     ? defined({
         score: number(faqSource.score),
@@ -253,6 +258,9 @@ function buildCompactModules(
         qualityAssessment: faqSource.qualityAssessment === null
           ? null
           : string(faqSource.qualityAssessment, trimLevel >= 3 ? 400 : 800),
+        faqLikePagesWithoutRecognizedPairs: faqLikePagesWithoutRecognizedPairs.length > 0
+          ? faqLikePagesWithoutRecognizedPairs
+          : undefined,
       })
     : unavailable();
 

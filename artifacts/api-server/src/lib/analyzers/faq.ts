@@ -8,6 +8,8 @@ const MIN_ANSWER_CHARS = 40;
 const SUMMARY_QUESTION_START = /^(?:Was kostet|Wie viel|Wieviel|Was|Wie|Warum|Wann|Wo|Wer|Welche|Welcher|Welches|Kann|Können|Darf|Dürfen|Muss|Müssen|Gibt|Gilt|Ist|Sind|Haben|Hat|Bietet|Bieten|How|What|Why|When|Where|Who|Which|Can|Do|Does|Is|Are)\b/iu;
 const ACCORDION_TITLE_CLASS = /(?:accordion|faq|toggle|collaps[a-z]*)(?:[-_]+[a-z0-9]+)*?[-_]+(?:headline|header|heading|head|title|question|trigger|summary)$/i;
 const ACCORDION_CONTENT_CLASS = /(?:accordion|faq|toggle|collaps[a-z]*)(?:[-_]+[a-z0-9]+)*?[-_]+(?:content|body|panel|answer|text)$/i;
+const FAQ_PATH_PHRASE = /(?:haeufige|häufige|h%c3%a4ufige)[-_]fragen|(?:haeufig|häufig|h%c3%a4ufig)[-_]gestellte[-_]fragen|fragen[-_](?:und[-_])?antworten|frequently[-_]asked[-_]questions/i;
+const FAQ_HEADING_PATTERN = /\bFAQs?\b|häufige\s+fragen|häufig\s+gestellte\s+fragen|fragen\s+(und|&)\s+antworten|frequently\s+asked\s+questions/i;
 const hasClassToken = (classAttr: string | undefined, pattern: RegExp): boolean =>
   !!classAttr && classAttr.split(/\s+/).some((token) => pattern.test(token));
 
@@ -53,6 +55,7 @@ export interface FaqResult {
   qualityScore: number | null;
   breakdown: Record<"schema" | "visible" | "scope" | "quality", { points: number; max: number }>;
   params: FaqScoreParams;
+  undetectedFaqPages: string[];
 }
 
 const clean = (text: string) => text.replace(/\s+/g, " ").trim();
@@ -172,6 +175,55 @@ function visiblePairs(html: string, target: Map<string, FaqPair>): void {
   });
 }
 
+export function looksLikeFaqPage(page: Pick<CrawledPage, "url" | "finalUrl" | "html">): boolean {
+  const rawUrl = page.finalUrl ?? page.url;
+  if (rawUrl) {
+    try {
+      const { pathname } = new URL(rawUrl);
+      let decodedPathname = pathname;
+      try {
+        decodedPathname = decodeURIComponent(pathname);
+      } catch {
+        // Keep raw pathname if percent-encoding is malformed.
+      }
+      for (const segment of decodedPathname.split("/")) {
+        if (!segment) continue;
+        const withoutExt = segment.replace(/\.[^.]+$/, "");
+        if (withoutExt.split(/[-_.]+/).some((token) => /^faqs?$/i.test(token))) {
+          return true;
+        }
+      }
+      if (FAQ_PATH_PHRASE.test(decodedPathname) || FAQ_PATH_PHRASE.test(pathname)) {
+        return true;
+      }
+    } catch {
+      // Invalid URL must not throw.
+    }
+  }
+  const $ = cheerio.load(page.html);
+  const title = clean($("title").first().text());
+  if (title && FAQ_HEADING_PATTERN.test(title)) return true;
+  const h1 = clean($("h1").first().text());
+  if (h1 && FAQ_HEADING_PATTERN.test(h1)) return true;
+  return false;
+}
+
+export function findUndetectedFaqPages(pages: CrawledPage[]): string[] {
+  const result = new Set<string>();
+  for (const page of pages) {
+    if (!looksLikeFaqPage(page)) continue;
+    const pagePairs = new Map<string, FaqPair>();
+    schemaPairs(page.html, pagePairs);
+    visiblePairs(page.html, pagePairs);
+    if (pagePairs.size === 0) {
+      const targetUrl = page.finalUrl ?? page.url;
+      if (targetUrl) result.add(targetUrl);
+      if (result.size >= 5) break;
+    }
+  }
+  return [...result];
+}
+
 export function extractFaqPairs(pages: CrawledPage[]): { schema: FaqPair[]; visible: FaqPair[]; distinct: FaqPair[] } {
   const schema = new Map<string, FaqPair>();
   const visible = new Map<string, FaqPair>();
@@ -219,6 +271,7 @@ export async function analyzeFaq(
   params: FaqScoreParams = DEFAULT_FAQ_PARAMS,
 ): Promise<FaqResult> {
   const pairs = extractFaqPairs(pages);
+  const undetectedFaqPages = findUndetectedFaqPages(pages);
   const schemaQuestionCount = pairs.schema.length;
   const visiblePairCount = pairs.visible.length;
   const faqItemsFound = pairs.distinct.length;
@@ -284,5 +337,6 @@ export async function analyzeFaq(
     qualityScore,
     breakdown,
     params: { ...params },
+    undetectedFaqPages,
   };
 }

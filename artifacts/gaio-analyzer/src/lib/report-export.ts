@@ -1,5 +1,5 @@
 import { crawlFailureMessage, crawlFailureNextSteps, renderCrawlFailureHtml, readableAnalysisError } from "./crawl-errors";
-import { faqNoSchemaHint } from "./faq-hint";
+import { faqNoSchemaHint, faqUndetectedHint } from "./faq-hint";
 import { getHeadingSummary } from "./heading-summary";
 import { crawlReliabilityNotices } from "./crawl-reliability";
 import { buildReportInputParams, readAnalysisInputs } from "./report-input-params";
@@ -793,6 +793,7 @@ function renderDetailsSection(report: Record<string, unknown>, t: TechnicalT): s
       ? faq.qualityAssessment.trim()
       : "";
     const breakdown = faq.breakdown as Record<string, { points: number; max: number }> | null | undefined;
+    const undetectedHint = faqUndetectedHint(faq, t);
     const noSchemaHint = faqNoSchemaHint(faq, t);
     html += `
     <h3>FAQ-Qualität</h3>
@@ -807,6 +808,7 @@ function renderDetailsSection(report: Record<string, unknown>, t: TechnicalT): s
         ? `<div class="detail-item"><div class="label">${FT.qualityScore}</div><div class="val">${typeof faq.qualityScore === "number" ? `${faq.qualityScore}/100` : FT.qualityUnavailable}</div></div>`
         : ""}
     </div>
+    ${undetectedHint ? `<div style="background:#fef3c7;border-left:4px solid #f59e0b;border-radius:6px;padding:10px 14px;margin:8px 0;font-size:12px;color:#92400e;">${esc(undetectedHint)}</div>` : ""}
     ${noSchemaHint ? `<p style="font-size:13px;color:${C.textSec};margin:10px 0;">${esc(noSchemaHint)}</p>` : ""}
     ${breakdown && typeof breakdown === "object" ? `
     <div style="border-top:1px solid ${C.border};padding-top:10px;margin:10px 0;">
