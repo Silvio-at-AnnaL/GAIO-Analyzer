@@ -561,6 +561,12 @@ function extractHreflangVariants(html: string, baseUrl: string): HreflangVariant
   return variants;
 }
 
+function compareHreflangVariants(a: HreflangVariant, b: HreflangVariant): number {
+  if (a.lang === "x-default") return -1;
+  if (b.lang === "x-default") return 1;
+  return a.lang.localeCompare(b.lang);
+}
+
 function htmlLinkBase($: cheerio.CheerioAPI, finalUrl: string): string {
   const href = $("base").first().attr("href");
   if (href !== undefined) {
@@ -1211,6 +1217,15 @@ export async function fetchExplicitPages(
     }
     return true;
   });
+  const hreflangVariants: HreflangVariant[] = [];
+  for (const page of pages) {
+    for (const variant of extractHreflangVariants(page.html, page.finalUrl ?? page.url)) {
+      if (!hreflangVariants.some((h) => h.lang === variant.lang && h.url === variant.url)) {
+        hreflangVariants.push(variant);
+      }
+    }
+  }
+  hreflangVariants.sort(compareHreflangVariants);
   const result: CrawlResult = {
     pages,
     httpsRedirect: "unknown",
@@ -1228,7 +1243,7 @@ export async function fetchExplicitPages(
     robotsTxtExists: false,
     sitemapXmlExists: false,
     llmsTxtExists: false,
-    hreflangVariants: [],
+    hreflangVariants,
     reliability: {
       attempted: explicitUrls.length,
       succeeded: successfulFetches.length,
@@ -2100,11 +2115,7 @@ export async function crawlSite(
   }
 
   // Sort hreflang results: x-default first, then alphabetically
-  result.hreflangVariants.sort((a, b) => {
-    if (a.lang === "x-default") return -1;
-    if (b.lang === "x-default") return 1;
-    return a.lang.localeCompare(b.lang);
-  });
+  result.hreflangVariants.sort(compareHreflangVariants);
 
   logger.info(
     {

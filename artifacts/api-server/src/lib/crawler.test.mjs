@@ -1914,3 +1914,53 @@ test("explicitly selected pages never switch languages even when the homepage of
     assert.ok(!logs.some(log => log.msg === "language variant selected"));
   });
 });
+
+test("fetchExplicitPages collects, deduplicates, resolves, and sorts hreflang variants across evaluated pages", async () => {
+  const body = `<main><h1>Inhalt</h1><p>${germanText.repeat(4)}</p></main>`;
+  await withServer((req, res) => {
+    if (req.url === "/a") {
+      res.end(`<!doctype html><html lang="de"><head>
+        <link rel="alternate" hreflang="en" href="/en/a">
+        <link rel="alternate" hreflang="x-default" href="/a#top">
+        <link rel="alternate" hreflang="de" href="/a">
+      </head><body>${body}</body></html>`);
+    } else if (req.url === "/b") {
+      res.end(`<!doctype html><html lang="de"><head>
+        <link rel="alternate" hreflang="en" href="/en/a">
+        <link hreflang="fr" href="/fr/b" rel="alternate">
+      </head><body>${body}</body></html>`);
+    } else if (req.url === "/c") {
+      res.end(`<!doctype html><html lang="de"><head><title>C</title></head><body>${body}</body></html>`);
+    } else {
+      res.writeHead(404);
+      res.end("Not found");
+    }
+  }, async ({ origin }) => {
+    const result = await fetchExplicitPages(
+      origin,
+      [`${origin}/a`, `${origin}/b`, `${origin}/c`, `${origin}/missing`],
+      seedOptions,
+    );
+    assert.deepEqual(result.hreflangVariants, [
+      { lang: "x-default", url: `${origin}/a` },
+      { lang: "de", url: `${origin}/a` },
+      { lang: "en", url: `${origin}/en/a` },
+      { lang: "fr", url: `${origin}/fr/b` },
+    ]);
+  });
+});
+
+test("fetchExplicitPages returns an empty hreflangVariants list when no page declares hreflang", async () => {
+  const body = `<main><h1>Inhalt</h1><p>${germanText.repeat(4)}</p></main>`;
+  await withServer((req, res) => {
+    if (req.url === "/a" || req.url === "/b") {
+      res.end(`<!doctype html><html lang="de"><head><title>Seite</title></head><body>${body}</body></html>`);
+    } else {
+      res.writeHead(404);
+      res.end("Not found");
+    }
+  }, async ({ origin }) => {
+    const result = await fetchExplicitPages(origin, [`${origin}/a`, `${origin}/b`], seedOptions);
+    assert.deepEqual(result.hreflangVariants, []);
+  });
+});
