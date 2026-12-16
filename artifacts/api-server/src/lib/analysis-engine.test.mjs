@@ -72,6 +72,7 @@ const mocks = {
       return [];
     };
   `,
+  "./egress-ip.js": `export function logEgressIp() {}`,
   "./logger": `
     export const logger = {
       error() {},

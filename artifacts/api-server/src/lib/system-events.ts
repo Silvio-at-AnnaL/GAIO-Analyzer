@@ -34,6 +34,7 @@ export const PERSISTED_INFO_MESSAGES = new Set([
   "site language determined",
   "language variant selected",
   "recommendations input built",
+  "egress ip determined",
   "AI recommendations response",
   "recommendations generation finished",
   "Prefill: validation complete",

@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import * as cheerio from "cheerio";
 import { callLLM, callLLMDetailed } from "../lib/ai-client.js";
 import { checkLlmReady } from "../lib/llm-preflight.js";
+import { logEgressIp } from "../lib/egress-ip.js";
 import { parsePrepId, runWithLogContext } from "../lib/log-context.js";
 import { getPrompt, fillTemplate } from "../lib/prompt-manager.js";
 import { getSetting } from "../lib/admin-db.js";
@@ -701,6 +702,7 @@ router.post("/prefill", async (req, res): Promise<void> => {
   }
 
   // STEP 1 — Mini-crawl
+  logEgressIp();
   logger.info({ url }, "Prefill: starting mini-crawl");
   let pages: PageContent[] = [];
   let crawlFailed = false;

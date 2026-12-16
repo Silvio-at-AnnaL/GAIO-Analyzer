@@ -17,6 +17,7 @@ import {
 } from "./admin-db.js";
 import { getScoreParams } from "./score-config.js";
 import { runWithLogContext } from "./log-context.js";
+import { logEgressIp } from "./egress-ip.js";
 
 const MAIN_TECH_PHASE_BUDGET_MS = 30_000;
 const MAIN_MIN_PAGE_PHASE_MS = 45_000;
@@ -333,6 +334,7 @@ export async function runAnalysis(
   const competitorUrls = normalizedCompetitors.urls;
   state.competitorInput = normalizedCompetitors.competitorInput;
   logger.info(state.competitorInput, "competitor input normalized");
+  if (mode === "url") logEgressIp();
   save();
 
   let crawlResult: CrawlResult;

@@ -21,6 +21,7 @@ const mocks = {
     return {text:await callLLM(...args),stopReason:"max_tokens",inputTokens:10,outputTokens:20};
   }`,
   "../lib/llm-preflight.js": `export async function checkLlmReady() {return {ok:true,provider:"claude"};}`,
+  "../lib/egress-ip.js": `export function logEgressIp() {}`,
   "../lib/prompt-manager.js": `export async function getPrompt(slug) {
     if(slug === "competitor-relevance") return "RELEVANCE:{{COMPANY_SUMMARY}}";
     return "STORED:{{CRAWLED_CONTENT}}";

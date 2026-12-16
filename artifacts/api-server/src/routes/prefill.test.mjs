@@ -19,6 +19,7 @@ const mocks = {
     state.preflights = (state.preflights ?? 0) + 1;
     return state.readiness ?? {ok: true, provider: "claude"};
   }`,
+  "../lib/egress-ip.js": `export function logEgressIp() {}`,
   "../lib/prompt-manager.js": `export async function getPrompt() { return "Synthetic prompt"; } export const fillTemplate = template => template;`,
   "../lib/admin-db.js": `export async function getSetting() { return "ai"; }`,
   "../lib/competitor-sources.js": `export async function findCandidatesBySearch() { throw new Error("Unexpected search"); }`,
